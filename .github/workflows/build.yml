@@ -70,5 +70,7 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: tacticalarms-mod-jar
-          path: ${{ steps.proj.outputs.dir }}/build/libs/*.jar
+          path: |
+            ${{ steps.proj.outputs.dir }}/build/libs/*.jar
+            !${{ steps.proj.outputs.dir }}/build/libs/*-sources.jar
           if-no-files-found: error
