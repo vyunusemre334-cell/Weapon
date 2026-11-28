@@ -1,0 +1,58 @@
+name: Build Tactical Arms Mod
+
+on:
+  push:
+    branches: ["main", "master"]
+  pull_request:
+    branches: ["main", "master"]
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Depoyu indir
+        uses: actions/checkout@v4
+
+      # Proje ZIP olarak yuklendiyse (repoda build.gradle yoksa) ZIP'i ac.
+      # Kaynak kodu DEGISTIRILMEZ (eski sed yamasi kaldirildi).
+      - name: Proje klasorunu bul
+        id: proj
+        run: |
+          if [ ! -f build.gradle ]; then
+            ZIP_FILE=$(find . -maxdepth 2 -name "*.zip" | head -n 1)
+            if [ -n "$ZIP_FILE" ]; then
+              echo "ZIP bulundu: $ZIP_FILE"
+              unzip -q "$ZIP_FILE" -d extracted_source
+            fi
+          fi
+          GRADLE_FILE=$(find . -maxdepth 3 -name build.gradle -not -path "./.git/*" | head -n 1)
+          if [ -z "$GRADLE_FILE" ]; then
+            echo "build.gradle bulunamadi!"; exit 1
+          fi
+          DIR=$(dirname "$GRADLE_FILE")
+          echo "Proje dizini: $DIR"
+          echo "dir=$DIR" >> "$GITHUB_OUTPUT"
+
+      - name: JDK 21 kur
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "21"
+
+      - name: Gradle kur
+        uses: gradle/actions/setup-gradle@v4
+
+      - name: Gradle ile derle
+        working-directory: ${{ steps.proj.outputs.dir }}
+        run: |
+          chmod +x ./gradlew || true
+          ./gradlew build --no-daemon --stacktrace
+
+      - name: JAR dosyasini yukle
+        uses: actions/upload-artifact@v4
+        with:
+          name: tacticalarms-mod-jar
+          path: ${{ steps.proj.outputs.dir }}/build/libs/*.jar
+          if-no-files-found: error
