@@ -1,0 +1,71 @@
+name: Build Tactical Arms Mod from ZIP
+
+on:
+  push:
+    branches: ["main", "master"]
+  pull_request:
+    branches: ["main", "master"]
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Depoyu indir
+        uses: actions/checkout@v4
+
+      - name: ZIP dosyasini bul ve klasore cikar
+        run: |
+          ZIP_FILE=$(find . -maxdepth 2 -name "*.zip" | head -n 1)
+          if [ -n "$ZIP_FILE" ]; then
+            echo "Bulunan ZIP dosyasi: $ZIP_FILE"
+            unzip -q "$ZIP_FILE" -d extracted_source
+          else
+            echo "Uyari: Ana dizinde ZIP dosyasi bulunamadi!"
+          fi
+
+      - name: Kodlari Yama ile Duzelt (ComponentType)
+        run: |
+          # ModComponents.java içerisindeki uyumsuz Registry kayıtlarını Fabric 1.20+ formatına uyarlıyoruz
+          COMPONENTS_FILE=$(find extracted_source -name "ModComponents.java" | head -n 1)
+          if [ -f "$COMPONENTS_FILE" ]; then
+            echo "ModComponents.java bulundu, yamanıyor..."
+            # Eski Registry.register kullanımlarını Registries.DATA_COMPONENT_TYPE ile değiştiriyoruz
+            sed -i 's/Registry.register(/Registry.register(net.minecraft.registry.Registries.DATA_COMPONENT_TYPE, /g' "$COMPONENTS_FILE"
+          fi
+
+      - name: JDK 21 kur
+        uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: "21"
+
+      - name: Gradle 8.8 kur
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: "8.8"
+
+      - name: Gradle ile derle ve JAR uret
+        run: |
+          if [ -d "extracted_source/tacticalarms-mod" ]; then
+            cd extracted_source/tacticalarms-mod
+          elif [ -d "tacticalarms-mod" ]; then
+            cd tacticalarms-mod
+          fi
+          
+          if [ -f "./gradlew" ]; then
+            chmod +x ./gradlew
+            ./gradlew build --no-daemon
+          else
+            gradle build --no-daemon
+          fi
+
+      - name: JAR dosyasini yukle (Artifacts)
+        uses: actions/upload-artifact@v4
+        with:
+          name: tacticalarms-mod-jar
+          path: |
+            build/libs/*.jar
+            **/build/libs/*.jar
+          if-no-files-found: error
