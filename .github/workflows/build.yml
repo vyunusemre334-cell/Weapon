@@ -15,8 +15,6 @@ jobs:
       - name: Depoyu indir
         uses: actions/checkout@v4
 
-      # Proje ZIP olarak yuklendiyse (repoda build.gradle yoksa) ZIP'i ac.
-      # Kaynak kodu DEGISTIRILMEZ (eski sed yamasi kaldirildi).
       - name: Proje klasorunu bul
         id: proj
         run: |
@@ -47,8 +45,26 @@ jobs:
       - name: Gradle ile derle
         working-directory: ${{ steps.proj.outputs.dir }}
         run: |
+          set -o pipefail
           chmod +x ./gradlew || true
-          ./gradlew build --no-daemon --stacktrace
+          ./gradlew build --no-daemon --console=plain 2>&1 | tee "$GITHUB_WORKSPACE/build.log"
+
+      - name: Hatalari ozetle
+        if: failure()
+        run: |
+          {
+            echo "## Derleme hatalari"
+            echo '```'
+            grep -E -A3 "error:|FAILURE|What went wrong|Execution failed|Could not" build.log | head -n 150
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Tam log yukle
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: build-log
+          path: build.log
 
       - name: JAR dosyasini yukle
         uses: actions/upload-artifact@v4
